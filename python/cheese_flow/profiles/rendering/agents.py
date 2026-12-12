@@ -53,21 +53,23 @@ def _covers(entry: str, tool: str) -> bool:
     return entry == tool or (entry.endswith("*") and tool.startswith(entry[:-1]))
 
 
-def _write_tool_available(tool: str, tools: tuple[str, ...], disallowed: tuple[str, ...]) -> bool:
+def _write_tool_available(
+    tool: str, tools: tuple[str, ...] | None, disallowed: tuple[str, ...]
+) -> bool:
     if any(_covers(entry, tool) for entry in disallowed):
         return False
-    return not tools or any(_covers(entry, tool) for entry in tools)
+    return tools is None or any(_covers(entry, tool) for entry in tools)
 
 
 def agent_is_read_only(item: Mapping[str, Any]) -> bool:
     """Return whether no built-in or write-capable MCP tool is reachable.
 
-    A whitelist is exhaustive; an empty/missing whitelist grants all tools.
+    Omitted tools inherit all tools. An explicit empty list grants none.
     A trailing-star entry grants the whole MCP server namespace, so
     ``mcp__tilth__*`` correctly keeps an agent writable.
     """
 
-    tools = _as_entries(item.get("tools"))
+    tools = None if item.get("tools") is None else _as_entries(item["tools"])
     disallowed = _as_entries(item.get("disallowedTools"))
     return not any(_write_tool_available(tool, tools, disallowed) for tool in _WRITE_TOOLS)
 
@@ -98,22 +100,22 @@ def serialize_frontmatter(frontmatter: Mapping[str, Any]) -> str:
     return rendered.rstrip("\n")
 
 
-def claude_agent_frontmatter(item: Mapping[str, Any]) -> dict[str, str]:
+def claude_agent_frontmatter(item: Mapping[str, Any]) -> dict[str, Any]:
     """Build the deterministic metadata mapping for a shared Claude agent."""
 
     name = item.get("name")
     if not isinstance(name, str) or not name:
         raise ValueError("agent name must be a non-empty string")
-    frontmatter: dict[str, str] = {"name": name}
+    frontmatter: dict[str, Any] = {"name": name}
     for field in ("description", "color", "effort"):
         if field not in item or item[field] in (None, ""):
             continue
         if not isinstance(item[field], str):
             raise ValueError(f"agent {field} must be a string")
         frontmatter[field] = item[field]
-    tools = _as_entries(item.get("tools"))
-    if tools:
-        frontmatter["tools"] = ", ".join(tools)
+    if item.get("tools") is not None:
+        tools = _as_entries(item["tools"])
+        frontmatter["tools"] = ", ".join(tools) if tools else []
     disallowed = _as_entries(item.get("disallowedTools"))
     if disallowed:
         frontmatter["disallowedTools"] = f"[{', '.join(disallowed)}]"
@@ -125,9 +127,8 @@ def claude_agent_frontmatter(item: Mapping[str, Any]) -> dict[str, str]:
         if not isinstance(model, str):
             raise ValueError("agent model must be a string")
         frontmatter["model"] = model
-    max_turns = item.get("maxTurns")
-    if max_turns is not None:
-        frontmatter["maxTurns"] = str(max_turns)
+    if item.get("autoCompactWindow") is not None:
+        frontmatter["autoCompactWindow"] = item["autoCompactWindow"]
     skills = _as_entries(item.get("skills"))
     if skills:
         frontmatter["skills"] = f"[{', '.join(skills)}]"

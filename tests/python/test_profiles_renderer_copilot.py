@@ -25,6 +25,8 @@ def _profile(
             {
                 "name": "foo",
                 "command": "npx",
+                "alwaysLoad": True,
+                "omit_tools_from": ["deferred"],
                 "args": ["-y", "foo-mcp"],
                 "env": {"SERENA_MUX_HARNESS": "{{ $h }}"},
                 "harnesses": ["copilot"],
@@ -40,7 +42,7 @@ def _profile(
                 "name": "agent-a",
                 "description": "agent description",
                 "body_path": "agents/agent-a.md",
-                "models": {"copilot": "sonnet"},
+                "models": {"copilot": "sonnet", "claude": "opus"},
                 "tools": ["Read", "Grep"],
                 "harnesses": ["copilot"],
                 "_source_dir": str(source),
@@ -131,11 +133,11 @@ def test_copilot_render_is_deterministic_from_resolved_profile(tmp_path: Path) -
 
     expected_agent = (
         "---\nname: agent-a\ndescription: agent description\n"
-        "tools:\n- Read\n- Grep\n---\n\nagent body\n"
+        "tools:\n- Read\n- Grep\nmodel: sonnet\n---\n\nagent body\n"
     )
     agent = (first / ".github" / "agents" / "agent-a.agent.md").read_text(encoding="utf-8")
     assert agent == expected_agent
-    assert "sonnet" not in agent
+    assert "models:" not in agent
 
     hook = json.loads((first / ".github" / "hooks" / "a.json").read_text(encoding="utf-8"))
     assert hook == {

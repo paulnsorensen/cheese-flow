@@ -19,6 +19,8 @@ def _profile(source: Path, *, isolated: bool = True) -> ResolvedProfile:
             {
                 "name": "foo",
                 "command": "npx",
+                "alwaysLoad": True,
+                "omit_tools_from": ["deferred"],
                 "args": ["-y", "foo-mcp"],
                 "env": {"SERENA_MUX_HARNESS": "{{ $h }}"},
                 "harnesses": ["cursor"],

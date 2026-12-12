@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import stat
+import tomllib
 import traceback
 from pathlib import Path
 
@@ -58,6 +60,45 @@ def test_non_isolated_launch_builds_argv_and_secret_safe_environment_snapshot(
     assert "profile-secret" not in serialized
     with pytest.raises(TypeError):
         spec.environment["TOKEN"] = "changed"  # type: ignore[index]
+
+
+def test_isolated_launch_keeps_only_the_harness_mcp_loading_options(tmp_path: Path) -> None:
+    _profile(
+        tmp_path,
+        isolated=True,
+        env="""mcps:
+  - name: local
+    command: demo
+    env: {MODE: demo}
+    alwaysLoad: true
+    omit_tools_from: [deferred]
+  - name: remote
+    type: http
+    url: https://example.test/mcp
+    alwaysLoad: false
+    omit_tools_from: []
+""",
+    )
+    environment = {"HOME": str(tmp_path), "XDG_RUNTIME_DIR": str(tmp_path)}
+    local = {"command": "demo", "env": {"MODE": "demo"}}
+    remote = {"type": "http", "url": "https://example.test/mcp"}
+    claude = build_launch(
+        LaunchRequest(profile_name="demo", source_root=tmp_path, harness="claude", arguments=()),
+        environment=environment,
+    )
+    config = Path(claude.argv[claude.argv.index("--mcp-config") + 1])
+    servers = json.loads(config.read_text())["mcpServers"]
+    assert servers["local"] == {**local, "alwaysLoad": True}
+    assert servers["remote"] == {**remote, "alwaysLoad": False}
+
+    codex = build_launch(
+        LaunchRequest(profile_name="demo", source_root=tmp_path, harness="codex", arguments=()),
+        environment=environment,
+    )
+    config = Path(codex.environment["CODEX_HOME"]) / "config.toml"
+    servers = tomllib.loads(config.read_text())["mcp_servers"]
+    assert servers["local"] == {**local, "omit_tools_from": ["deferred"]}
+    assert servers["remote"] == {**remote, "omit_tools_from": []}
 
 
 def test_isolated_launch_returns_complete_spec_and_private_workspace(tmp_path: Path) -> None:

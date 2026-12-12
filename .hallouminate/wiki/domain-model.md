@@ -89,3 +89,11 @@ _Code_: `python/cheese_flow/profiles/models.py` (`class ProjectPermissionsReques
 **Project permissions report**: The exact project configuration paths written and harnesses deliberately skipped by project-permission rendering.
 _Avoid_: permissions result
 _Code_: `python/cheese_flow/profiles/models.py` (`class ProjectPermissionsReport`)
+
+## Resolved profile: how the profile CLI selects external skills by hostname
+
+When loading the skills registry, the profile CLI takes `DOTFILES_HOSTNAME` from the environment or uses the short system hostname if the override is unset or empty. A resolved profile includes a source with a nonempty `hosts` filter only when that hostname matches. The Python API only uses the caller's environment mapping, so passing `environment={}` excludes host-specific sources.[^profile-host]
+
+[^profile-host]: `python/cheese_flow/profiles/cli.py:33`, `python/cheese_flow/profiles/parse.py:508`, `tests/python/test_profiles_source.py:266`.
+
+_Source: Profile registry resolution · Updated: 2026-12-12_

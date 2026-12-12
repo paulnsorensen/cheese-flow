@@ -51,6 +51,7 @@ _STRING_ITEM_SCALARS = (
     "body_path",
     "command",
     "description",
+    "effort",
     "event",
     "matcher",
     "marketplace_name",
@@ -387,6 +388,14 @@ def _validate_item_paths(
         resolve_within(source_root, candidate, kind=f"{where}.shared_assets[{index}]")
 
 
+def _item_harnesses(value: Any, *, where: str) -> list[str]:
+    harnesses = _string_sequence(value, where=f"{where}.harnesses")
+    for harness in harnesses:
+        if harness not in _COMPILE_HARNESSES:
+            raise ProfileSourceError(f"{where}.harnesses has unknown harness {harness!r}")
+    return list(harnesses)
+
+
 def _validate_item_fields(item: dict[str, Any], *, where: str) -> None:
     if "name" in item:
         validate_name(item["name"], kind=f"{where}.name")
@@ -397,17 +406,24 @@ def _validate_item_fields(item: dict[str, Any], *, where: str) -> None:
         if field in item and not isinstance(item[field], str):
             raise ProfileSourceError(f"{where}.{field} must be a string")
     if "harnesses" in item:
-        harnesses = _string_sequence(item["harnesses"], where=f"{where}.harnesses")
-        for harness in harnesses:
-            if harness not in _COMPILE_HARNESSES:
-                raise ProfileSourceError(f"{where}.harnesses has unknown harness {harness!r}")
-        item["harnesses"] = list(harnesses)
+        item["harnesses"] = _item_harnesses(item["harnesses"], where=where)
     for field in ("models", "env", "headers"):
         if field in item:
             item[field] = _string_mapping(item[field], where=f"{where}.{field}")
     for field in ("async", "disabled", "optional"):
         if field in item:
             item[field] = _boolean(item[field], where=f"{where}.{field}")
+    if item.get("alwaysLoad") is not None:
+        _boolean(item["alwaysLoad"], where=f"{where}.alwaysLoad")
+    if item.get("omit_tools_from") is not None:
+        sources = _string_sequence(item["omit_tools_from"], where=f"{where}.omit_tools_from")
+        if "" in sources:
+            raise ProfileSourceError(f"{where}.omit_tools_from must contain non-empty strings")
+    window = item.get("autoCompactWindow")
+    if window is not None and (
+        not isinstance(window, int) or isinstance(window, bool) or window < 1
+    ):
+        raise ProfileSourceError(f"{where}.autoCompactWindow must be a positive integer")
 
 
 def _item_context(item: Mapping[str, Any], *, section: str, index: int) -> str:
@@ -477,52 +493,39 @@ def _registry_items(path: Path, *, section: str, source_root: Path) -> list[dict
     return out
 
 
-def _external_skill_items(path: Path, *, source_root: Path) -> list[dict[str, Any]]:
-    data = _load_yaml_mapping(path)
-    sources = data.get("sources", {})
+def _external_skill_items(
+    path: Path, *, source_root: Path, hostname: str | None
+) -> list[dict[str, Any]]:
+    sources = _load_yaml_mapping(path).get("sources", {})
     if not isinstance(sources, Mapping):
         raise ProfileSourceError(f"skills registry {path} field 'sources' must be a mapping")
     out: list[dict[str, Any]] = []
-
     for repository, raw in sources.items():
         if not isinstance(repository, str):
             raise ProfileSourceError(f"skills registry {path} source names must be strings")
-        if raw is None:
-            raw = {}
-        if not isinstance(raw, Mapping):
-            raise ProfileSourceError(
-                f"skills registry {path} entry {repository!r} must be a mapping"
-            )
-        names = raw.get("skills", [])
-        names = _string_sequence(names, where=f"skills registry {path} entry {repository!r}.skills")
+        where = f"skills registry {path} entry {repository!r}"
+        body = _as_mapping({} if raw is None else raw, where=where)
+        hosts = body.get("hosts")
+        if isinstance(hosts, str):
+            hosts = [hosts]
+        if hosts is not None:
+            allowed = _string_sequence(hosts, where=f"{where}.hosts")
+            if allowed and hostname not in allowed:
+                continue
+        if "harnesses" in body:
+            _item_harnesses(body["harnesses"], where=where)
+        names = _string_sequence(body.get("skills", []), where=f"{where}.skills")
+        context = f"{path}:sources[{repository!r}]"
+        item = {"source": repository, "_source_dir": str(source_root), "_source_context": context}
+        if body.get("pin") is not None:
+            if not isinstance(body["pin"], str):
+                raise ProfileSourceError(f"{where}.pin must be a string")
+            item["pin"] = body["pin"]
+        if not names:
+            out.append(item)
         for name in names:
             validate_name(name, kind="skills registry name")
-            item = {
-                "name": name,
-                "source": repository,
-                "_source_dir": str(source_root),
-                "_source_context": f"{path}:sources[{repository!r}].skills[{name!r}]",
-            }
-            if raw.get("pin") is not None:
-                if not isinstance(raw["pin"], str):
-                    raise ProfileSourceError(
-                        f"skills registry {path} entry {repository!r}.pin must be a string"
-                    )
-                item["pin"] = raw["pin"]
-            out.append(item)
-        if not names:
-            item = {
-                "source": repository,
-                "_source_dir": str(source_root),
-                "_source_context": f"{path}:sources[{repository!r}]",
-            }
-            if raw.get("pin") is not None:
-                if not isinstance(raw["pin"], str):
-                    raise ProfileSourceError(
-                        f"skills registry {path} entry {repository!r}.pin must be a string"
-                    )
-                item["pin"] = raw["pin"]
-            out.append(item)
+            out.append({**item, "name": name, "_source_context": f"{context}.skills[{name!r}]"})
     return out
 
 
@@ -669,7 +672,7 @@ def _plugin_agents(
             "_source_dir": str(payload_root),
             "_source_context": f"{context}:agents[{path.name!r}]",
         }
-        for field in ("description", "color", "effort"):
+        for field in ("description", "color", "effort", "autoCompactWindow"):
             if frontmatter.get(field) is not None:
                 item[field] = frontmatter[field]
         for field in ("tools", "disallowedTools", "skills"):
@@ -1103,7 +1106,9 @@ def _expand_registries(
     for raw_path in _registry_paths(registries.get("skills"), section="skills"):
         path = resolve_declared_path(source_root, raw_path, kind="registries.skills")
         out["skills"].extend(
-            _external_skill_items(path, source_root=source_root)
+            _external_skill_items(
+                path, source_root=source_root, hostname=environment.get("DOTFILES_HOSTNAME")
+            )
             if path.is_file()
             else _local_skill_items(path, source_root=source_root)
         )

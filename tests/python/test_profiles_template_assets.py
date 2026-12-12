@@ -113,6 +113,7 @@ def test_agent_frontmatter_and_read_only_predicate_include_mcp_writers() -> None
         "color": "green",
         "effort": "high",
         "maxTurns": 10,
+        "autoCompactWindow": 150000,
         "skills": ["age"],
     }
     assert agent_is_read_only(item)
@@ -126,9 +127,16 @@ def test_agent_frontmatter_and_read_only_predicate_include_mcp_writers() -> None
         "model": "sonnet",
         "color": "green",
         "effort": "high",
-        "maxTurns": "10",
+        "autoCompactWindow": 150000,
         "skills": "[age]",
     }
+
+
+def test_agent_empty_tool_list_denies_tools_instead_of_inheriting() -> None:
+    assert agent_is_read_only({"tools": []})
+    assert not agent_is_read_only({})
+    assert claude_agent_frontmatter({"name": "empty", "tools": []})["tools"] == []
+    assert "tools" not in claude_agent_frontmatter({"name": "inherited"})
 
 
 def test_asset_and_body_helpers_use_explicit_paths(tmp_path: Path) -> None:

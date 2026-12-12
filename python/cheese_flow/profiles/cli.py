@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -30,7 +31,10 @@ _FAILURE_EXIT_CODE = 1
 
 
 def _environment() -> dict[str, str]:
-    return dict(os.environ)
+    environment = dict(os.environ)
+    if not environment.get("DOTFILES_HOSTNAME"):
+        environment["DOTFILES_HOSTNAME"] = socket.gethostname().partition(".")[0]
+    return environment
 
 
 def _json_document(value: BaseModel | object) -> str:
