@@ -78,6 +78,26 @@ def test_list_and_describe_use_explicit_source_root(
     assert seen["describe"][2]["PROFILE_TEST"] == "present"
 
 
+def test_describe_selects_external_skills_by_short_hostname_or_override(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr("socket.gethostname", lambda: "laptop.example")
+    profile = tmp_path / "profiles" / "demo"
+    profile.mkdir(parents=True)
+    (profile / "profile.yaml").write_text("name: demo\nregistries:\n  skills: registry.yaml\n")
+    (tmp_path / "registry.yaml").write_text(
+        "sources:\n  demo/local: {hosts: laptop}\n  demo/remote: {hosts: [server]}\n"
+    )
+    for override, expected in (("", "demo/local"), ("server", "demo/remote")):
+        result = runner.invoke(
+            cli.app,
+            ["describe", "demo", "--source-root", str(tmp_path)],
+            env={"DOTFILES_HOSTNAME": override},
+        )
+        assert result.exit_code == 0
+        assert [s["source"] for s in json.loads(result.stdout)["skills"]] == [expected]
+
+
 def test_compile_and_apply_emit_engine_results(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

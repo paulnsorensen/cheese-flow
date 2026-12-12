@@ -251,7 +251,7 @@ def _write_hooks(
                 destination.chmod(mode)
             _track_path(out, target, destination)
             copy_hook_shared_assets(item, plugin_dir, target, out, claims=claims)
-            command_value = f"${{CLAUDE_PLUGIN_ROOT}}/hooks/{basename}"
+            command_value = f"env DOTFILES_HARNESS=claude ${{CLAUDE_PLUGIN_ROOT}}/hooks/{basename}"
         elif command:
             command_value = str(command)
         else:

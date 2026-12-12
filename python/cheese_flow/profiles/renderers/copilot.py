@@ -271,6 +271,8 @@ class CopilotRenderer:
             path = base / ".github" / "agents" / f"{name}.agent.md"
             path.parent.mkdir(parents=True, exist_ok=True)
             metadata = _public_projection(agent, _COPILOT_AGENT_PUBLIC_KEYS)
+            if model := (agent.get("models") or {}).get("copilot"):
+                metadata["model"] = model
             parts = ["---\n", serialize_frontmatter(metadata), "\n---\n\n"]
             body = body_abs(agent)
             if body is not None:

@@ -23,6 +23,7 @@ def _profile(source: Path) -> ResolvedProfile:
                 "description": "Read-only agent",
                 "body_path": "reader.md",
                 "tools": ("Read", "mcp__tilth__tilth_read"),
+                "effort": "high",
                 "_source_dir": source,
             },
             {
@@ -62,6 +63,8 @@ def test_codex_preserves_read_only_decision_for_mcp_tools(tmp_path: Path) -> Non
     writer = tomllib.loads((target / ".codex/agents/writer.toml").read_text())
     assert reader["sandbox_mode"] == "read-only"
     assert "sandbox_mode" not in writer
+    assert reader["model_reasoning_effort"] == "high"
+    assert "model_reasoning_effort" not in writer
 
 
 def test_codex_render_is_deterministic_from_explicit_roots(tmp_path: Path, monkeypatch) -> None:
@@ -84,7 +87,7 @@ def test_codex_render_is_deterministic_from_explicit_roots(tmp_path: Path, monke
         assert (first / relative).read_bytes() == (second / relative).read_bytes()
     hooks = json.loads((first / ".codex/hooks.json").read_text())
     command = hooks["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
-    assert command == f"bash {logical_root / '.codex/hooks/hook.sh'}"
+    assert command == f"env DOTFILES_HARNESS=codex bash {logical_root / '.codex/hooks/hook.sh'}"
 
 
 def test_codex_compile_uses_persistent_permission_channel(tmp_path: Path) -> None:

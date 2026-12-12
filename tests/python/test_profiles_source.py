@@ -31,7 +31,7 @@ def _plugin_fixture(
     (payload_root / "skills" / "demo-skill").mkdir(parents=True)
     (payload_root / "hooks").mkdir()
     (payload_root / "agents" / "demo-agent.md").write_text(
-        "---\nname: demo-agent\ndescription: Demo agent\n---\n# Agent\n",
+        "---\nname: demo-agent\ndescription: Demo agent\nautoCompactWindow: 150000\n---\n# Agent\n",
         encoding="utf-8",
     )
     (payload_root / "skills" / "demo-skill" / "SKILL.md").write_text(
@@ -261,6 +261,52 @@ def test_nested_local_skills_registry_preserves_source_relative_path(tmp_path: P
     assert [{key: item[key] for key in ("name", "path")} for item in profile.skills] == [
         {"name": "alpha", "path": "registries/skills/local/alpha"}
     ]
+
+
+def test_external_skills_use_only_the_callers_host(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("DOTFILES_HOSTNAME", "other")
+    _profile(tmp_path, "demo", "name: demo\nregistries:\n  skills: registry.yaml\n")
+    (tmp_path / "registry.yaml").write_text(
+        "sources:\n"
+        "  demo/named: {hosts: work, skills: [review], pin: main}\n"
+        "  demo/all: {hosts: [work, laptop]}\n"
+        "  demo/other: {hosts: [other], skills: [review]}\n"
+        "  demo/shared: {hosts: []}\n"
+    )
+
+    profile = load_profile(tmp_path, "demo", environment={"DOTFILES_HOSTNAME": "work"})
+    assert [s["source"] for s in profile.skills] == ["demo/named", "demo/all", "demo/shared"]
+    assert profile.skills[0]["name"] == "review"
+    assert profile.skills[0]["pin"] == "main"
+    no_host = load_profile(tmp_path, "demo", environment={})
+    assert [s["source"] for s in no_host.skills] == ["demo/shared"]
+
+
+@pytest.mark.parametrize("field", ["hosts: [false]", "harnesses: codex", "harnesses: [bad]"])
+def test_external_skills_validate_source_filters(tmp_path: Path, field: str) -> None:
+    _profile(tmp_path, "demo", "name: demo\nregistries:\n  skills: registry.yaml\n")
+    (tmp_path / "registry.yaml").write_text(f"sources:\n  demo/repo:\n    {field}\n")
+
+    with pytest.raises(ProfileSourceError, match=field.split(":")[0]):
+        load_profile(tmp_path, "demo", environment={})
+
+
+@pytest.mark.parametrize(
+    ("section", "field"),
+    [
+        ("mcps", "alwaysLoad: 'true'"),
+        ("mcps", "omit_tools_from: deferred"),
+        ("mcps", "omit_tools_from: ['']"),
+        ("mcps", "omit_tools_from: [false]"),
+        ("agents", "autoCompactWindow: true"),
+        ("agents", "autoCompactWindow: 0"),
+        ("agents", "effort: [high]"),
+    ],
+)
+def test_profile_rejects_invalid_harness_settings(tmp_path: Path, section: str, field: str) -> None:
+    _profile(tmp_path, "demo", f"name: demo\n{section}:\n  - name: sample\n    {field}\n")
+    with pytest.raises(ProfileSourceError, match=field.split(":")[0]):
+        load_profile(tmp_path, "demo", environment={})
 
 
 def test_external_skill_registry_rejects_traversal_names(tmp_path: Path) -> None:
@@ -534,6 +580,7 @@ def test_declared_plugins_decompose_native_and_non_native_primitives(tmp_path: P
     assert profile.mcps[0]["env"] == {"TOKEN": "${TOKEN}"}
     assert profile.mcps[0]["_from_native_plugin"] is True
     assert [item["name"] for item in profile.agents] == ["demo-agent"]
+    assert profile.agents[0]["autoCompactWindow"] == 150000
     assert "opencode" in profile.agents[0]["harnesses"]
     assert [item["name"] for item in profile.skills] == ["demo-skill"]
     assert profile.skills[0]["_from_native_plugin"] is True

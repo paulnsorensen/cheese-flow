@@ -100,6 +100,8 @@ class CodexRenderer:
             model = models.get("codex")
             if model:
                 document["model"] = str(model)
+            if effort := item.get("effort"):
+                document["model_reasoning_effort"] = effort
             if agent_is_read_only(item):
                 document["sandbox_mode"] = "read-only"
             document["developer_instructions"] = tomlkit.string(body, multiline=True)
@@ -176,7 +178,8 @@ class CodexRenderer:
                     destination.write_bytes(content)
                     destination.chmod(mode)
                 track_file(generated, relative.as_posix())
-                command = f"bash {shlex.quote(str(logical_root / relative))}"
+                hook = shlex.quote(str(logical_root / relative))
+                command = f"env DOTFILES_HARNESS=codex bash {hook}"
             elif not command:
                 raise ValueError(f"codex hook event {event!r} has neither script nor command")
             copy_hook_shared_assets(
@@ -345,6 +348,8 @@ def _mcp_entry(item: Mapping[str, Any], environment: Mapping[str, str]) -> Any:
     rendered = render_mcp_for_harness(materialized, "codex", environment=environment)
 
     entry = tomlkit.table()
+    if rendered.get("omit_tools_from") is not None:
+        entry["omit_tools_from"] = rendered["omit_tools_from"]
     if rendered.get("url") or rendered.get("type") in {"http", "sse"}:
         entry["type"] = str(rendered.get("type") or "http")
         entry["url"] = str(rendered["url"])

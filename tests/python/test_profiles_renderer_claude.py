@@ -20,6 +20,8 @@ def _profile(source: Path, *, isolated: bool = True) -> ResolvedProfile:
             {
                 "name": "foo",
                 "command": "npx",
+                "alwaysLoad": True,
+                "omit_tools_from": ["deferred"],
                 "args": ["-y", "foo-mcp", "{{ $h }}"],
                 "env": {"SERENA_MUX_HARNESS": "{{ $h }}"},
                 "harnesses": ["claude"],
@@ -107,9 +109,10 @@ def test_claude_render_is_deterministic_from_explicit_inputs(tmp_path: Path) -> 
     assert (first / ".claude/plugins/local/demo/.mcp.json").is_file()
     assert (first / ".claude/plugins/local/demo/settings.json").is_file()
     assert (first / ".claude/plugins/local/demo/hooks/a.sh").stat().st_mode & 0o111
-    assert json.loads((first / ".claude/plugins/local/demo/.mcp.json").read_text(encoding="utf-8"))[
-        "mcpServers"
-    ]["foo"]["env"] == {"SERENA_MUX_HARNESS": "claude"}
+    servers = json.loads((first / ".claude/plugins/local/demo/.mcp.json").read_text())["mcpServers"]
+    assert servers["foo"]["env"] == {"SERENA_MUX_HARNESS": "claude"}
+    assert servers["foo"]["alwaysLoad"] is True
+    assert "omit_tools_from" not in servers["foo"]
 
 
 def test_claude_render_ignores_dotfiles_and_process_discovery(tmp_path: Path, monkeypatch) -> None:
@@ -253,7 +256,7 @@ def test_claude_reuses_identical_hook_script_across_events(tmp_path: Path) -> No
     assert written.count(hook_path) == 1
     assert set(manifest["hooks"]) == {"PreToolUse", "PostToolUse"}
     assert {entries[0]["hooks"][0]["command"] for entries in manifest["hooks"].values()} == {
-        "${CLAUDE_PLUGIN_ROOT}/hooks/a.sh"
+        "env DOTFILES_HARNESS=claude ${CLAUDE_PLUGIN_ROOT}/hooks/a.sh"
     }
 
 

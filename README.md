@@ -83,6 +83,21 @@ the process. `profile permissions` renders the fixed project-local permission
 fragment; pass `--local` for Claude's gitignored personal settings or repeat
 `--harness` to select a subset.
 
+In the external skills registry, set `hosts: [laptop, desktop]` on a source
+to include it only on those machines. The CLI uses `DOTFILES_HOSTNAME` or the
+short system hostname. Python callers pass `DOTFILES_HOSTNAME` in the environment
+mapping. Without it, only unrestricted sources match.
+
+An agent with `tools: []` gets an empty tool list in Claude and a read-only
+sandbox in Codex. Omit `tools` to inherit tools. Claude uses `autoCompactWindow`
+instead of `maxTurns`, Codex maps `effort` to `model_reasoning_effort`, and
+Copilot uses `models.copilot`. Script hooks get `DOTFILES_HARNESS` set to
+`claude` or `codex`. Literal hook commands stay unchanged.
+
+An MCP server can set `alwaysLoad: true` for Claude and
+`omit_tools_from: [deferred]` for Codex in the same profile. Each renderer
+writes only its own option.
+
 Or use the repository automation entrypoints:
 
 ```bash

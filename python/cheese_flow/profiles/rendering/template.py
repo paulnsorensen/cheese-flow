@@ -249,11 +249,14 @@ def mcp_entry_for_harness(
     """Render one local or remote MCP entry for JSON-based harnesses."""
 
     rendered = render_mcp_for_harness(mcp, harness, environment=environment)
+    entry: dict[str, Any] = {}
+    if harness == "claude" and rendered.get("alwaysLoad") is not None:
+        entry["alwaysLoad"] = rendered["alwaysLoad"]
     if rendered.get("url") or rendered.get("type") in {"http", "sse"}:
         url = rendered.get("url")
         if not isinstance(url, str) or not url:
             raise ValueError(f"MCP {mcp.get('name', '?')!r} transport is missing 'url'")
-        entry: dict[str, Any] = {"type": rendered.get("type") or "http", "url": url}
+        entry.update(type=rendered.get("type") or "http", url=url)
         if rendered.get("headers") is not None:
             entry["headers"] = rendered["headers"]
         return entry
@@ -261,7 +264,7 @@ def mcp_entry_for_harness(
     command = rendered.get("command")
     if not isinstance(command, str) or not command:
         raise ValueError(f"MCP {mcp.get('name', '?')!r} is missing 'command'")
-    entry = {"command": command}
+    entry["command"] = command
     if rendered.get("args") is not None:
         entry["args"] = rendered["args"]
     if rendered.get("env") is not None:
